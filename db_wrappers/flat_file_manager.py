@@ -74,7 +74,6 @@ class FlatFileManager:
             Hint: Use a try-except block to handle error case.
         """
         try:
-            index_file = os.path.join(self.storage_dir, "conversations.json")
             filepath = self.conversations_index.get(conversation_id)
             if not filepath:
                 return []
@@ -96,6 +95,7 @@ class FlatFileManager:
             Hint: Use `json.dump()` with the `indent` parameter.
         """
         self.conversations_index[conversation_id] = relative_filepath
+        self.save_index()
         messages_path = os.path.join(self.storage_dir, relative_filepath)
         with open(messages_path, 'w') as file:
             json.dump(messages, file, indent=4)

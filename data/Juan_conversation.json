@@ -1,0 +1,58 @@
+[
+    {
+        "role": "user",
+        "content": "hi"
+    },
+    {
+        "role": "assistant",
+        "content": "This is a mock response from the AI."
+    },
+    {
+        "role": "user",
+        "content": "hello"
+    },
+    {
+        "role": "assistant",
+        "content": "This is a mock response from the AI."
+    },
+    {
+        "role": "user",
+        "content": "what"
+    },
+    {
+        "role": "assistant",
+        "content": "This is a mock response from the AI."
+    },
+    {
+        "role": "user",
+        "content": "why "
+    },
+    {
+        "role": "assistant",
+        "content": "This is a mock response from the AI."
+    },
+    {
+        "role": "user",
+        "content": "no"
+    },
+    {
+        "role": "assistant",
+        "content": "This is a mock response from the AI."
+    },
+    {
+        "role": "user",
+        "content": "please"
+    },
+    {
+        "role": "assistant",
+        "content": "This is a mock response from the AI."
+    },
+    {
+        "role": "user",
+        "content": "awesome"
+    },
+    {
+        "role": "assistant",
+        "content": "This is a mock response from the AI."
+    }
+]
