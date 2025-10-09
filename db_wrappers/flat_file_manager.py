@@ -20,6 +20,7 @@ class FlatFileManager:
         self.conversations_index = {} # Key: conversation_id => Value: Filepath
         self._init_index()
 
+
     def _ensure_storage_exists(self) -> None:
         """
         --- TODO 1: Create the storage directory ---
@@ -27,7 +28,7 @@ class FlatFileManager:
         If it doesn't exist, this method should create it.
         Hint: Use os.makedirs() and its `exist_ok` parameter.
         """
-        pass # fixme!
+        os.makedirs(self.storage_dir, exist_ok=True)
 
 
     def _init_index(self) -> None:
@@ -38,7 +39,14 @@ class FlatFileManager:
         3 - Load the contents of conversations.json into self.conversations_index dictionary
         """
         index_file = os.path.join(self.storage_dir, "conversations.json")
-        pass # fixme!
+        # Create and save the initial empty index file
+        if not os.path.exists(index_file):
+            self.save_index()
+        
+        # Load the index
+        with open(index_file, 'r') as file:
+            self.conversations_index = json.load(file)
+
 
     def save_index(self) -> None:
         """
@@ -49,7 +57,11 @@ class FlatFileManager:
         Hint: Use json.dump() with the 'indent' parameter for readable formatting.
         """
         index_file = os.path.join(self.storage_dir, "conversations.json")
-        pass #fixme!
+        with open(index_file, 'w') as file:
+            json.dump(self.conversations_index, file, indent=4)
+
+
+
 
     def get_conversation(self, conversation_id: str) -> List[any]:
         """
@@ -61,7 +73,16 @@ class FlatFileManager:
             - If the file does not exist it should return an empty list `[]` without raising an error.
             Hint: Use a try-except block to handle error case.
         """
-        pass # fixme!
+        try:
+            index_file = os.path.join(self.storage_dir, "conversations.json")
+            filepath = self.conversations_index.get(conversation_id)
+            if not filepath:
+                return []
+            full_path = os.path.join(self.storage_dir, filepath)
+            with open(full_path, 'r') as file:
+                return json.load(file)
+        except FileNotFoundError:
+            return []
 
     def save_conversation(self, conversation_id: str, relative_filepath: str, messages: List[any]) -> None:
         """
@@ -74,7 +95,12 @@ class FlatFileManager:
             - Use JSON formatting to make the file human-readable (e.g., indentation).
             Hint: Use `json.dump()` with the `indent` parameter.
         """
-        pass # fixme!
+        self.conversations_index[conversation_id] = relative_filepath
+        messages_path = os.path.join(self.storage_dir, relative_filepath)
+        with open(messages_path, 'w') as file:
+            json.dump(messages, file, indent=4)
+        
+
 
     def run_tests(self):
         print("Testing FlatFileManager._ensure_storage_exists()")
