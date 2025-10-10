@@ -1,7 +1,7 @@
 import time
 import os
 from db_wrappers.flat_file_manager import FlatFileManager
-import re
+
 
 def main():
     """
@@ -10,6 +10,7 @@ def main():
     """
     print("Welcome to Chai!")
     user_id = input("Please enter your user ID to begin: ")
+    chat_id: int = 1
 
     # --- TODO 1: Instantiate the Database Wrapper ---
     # Create an instance of the FlatFileManager, passing the user_id to it.
@@ -24,21 +25,44 @@ def main():
     #   - Proceed to run_chat() with the correct conversation_id
     #   Hint: This is not a "clean" addition, you may need to restructure how data is stored and indexed
     #         There are many ways to do this. Devise a plan and implement your own solution.
-    if f"{user_id}_conversation_Chat_1" in db_manager.conversations_index:
-        print('Existing conversation found:')
-        pattern = r"\A" + re.escape(user_id) + r"_conversation_"
-        existing_conversations = [key for key in db_manager.conversations_index.keys() if re.match(pattern, key)]
+    if user_id in db_manager.conversations_index.keys():
+        print('Existing conversation(s) found:')
+        existing_conversations = [key for key in db_manager.conversations_index[user_id].keys()]
         for i in range(len(existing_conversations)):
             print(f"{i + 1}. {existing_conversations[i]}")
         user_choice = input("Select a conversation by number or type 'new' to start a new one: ")
+        
+        is_chosing = True
+        while is_chosing:
+            try:
+                match user_choice:
+                    case 'new':
+                        chat_id = len(existing_conversations) + 1
+                        is_chosing = False
+                        break
+                    case _:
+                        choice_num = int(user_choice)
+                        if choice_num < 1 or choice_num > len(existing_conversations):
+                            raise IndexError
+                        else:
+                            chat_id = choice_num
+                            is_chosing = False
+                            break
+            except (ValueError, IndexError):
+                print(f"Sorry {user_choice} is not a valid option.")
+                for i in range(len(existing_conversations)):
+                    print(f"{i + 1}. {existing_conversations[i]}")
+                user_choice = input("Select a conversation by number or type 'new' to start a new one: ")
     conversation_id = f"{user_id}_conversation_{chat_id}"
-    run_chat(db_manager, conversation_id)
+    run_chat(db_manager, conversation_id, user_id)
 
-def run_chat(db_manager: FlatFileManager, conversation_id: str) -> None:
+    
+
+def run_chat(db_manager: FlatFileManager, conversation_id: str, user_id: str) -> None:
     # --- TODO 2: Check if conversation already exists, printout conversation if so ---
     #   - Add a timer that times how long it took to use get_conversation and print the results after
     start_time = time.perf_counter()
-    messages = db_manager.get_conversation(conversation_id)
+    messages = db_manager.get_conversation(conversation_id, user_id)
     end_time = time.perf_counter()
     duration = end_time - start_time
     if messages:
@@ -76,7 +100,7 @@ def run_chat(db_manager: FlatFileManager, conversation_id: str) -> None:
         # 4. Save the *entire*, updated list of messages back to the file.
         #    Call your db_manager's save method.
         relative_filepath = f"{conversation_id}.json"
-        db_manager.save_conversation(conversation_id, relative_filepath, messages)
+        db_manager.save_conversation(conversation_id, user_id, relative_filepath, messages)
         # ----------------------------------------------------
 
         # --- TODO 5: Stop the timer and calculate duration ---

@@ -63,7 +63,7 @@ class FlatFileManager:
 
 
 
-    def get_conversation(self, conversation_id: str) -> List[any]:
+    def get_conversation(self, conversation_id: str, user_id: str) -> List[any]:
         """
         --- TODO 4: Retrieve a user's conversation ---
         1 - Find the filepath in the conversations index
@@ -74,7 +74,8 @@ class FlatFileManager:
             Hint: Use a try-except block to handle error case.
         """
         try:
-            filepath = self.conversations_index.get(conversation_id)
+            conversations = self.conversations_index.get(user_id)
+            filepath = conversations.get(conversation_id) if conversations else None
             if not filepath:
                 return []
             full_path = os.path.join(self.storage_dir, filepath)
@@ -83,7 +84,7 @@ class FlatFileManager:
         except FileNotFoundError:
             return []
 
-    def save_conversation(self, conversation_id: str, relative_filepath: str, messages: List[any]) -> None:
+    def save_conversation(self, conversation_id: str, user_id: str, relative_filepath: str, messages: List[any]) -> None:
         """
         --- TODO 5: Save a user's conversation ---
         1 - Add the conversation ID and filepath to self.conversation_index
@@ -94,7 +95,10 @@ class FlatFileManager:
             - Use JSON formatting to make the file human-readable (e.g., indentation).
             Hint: Use `json.dump()` with the `indent` parameter.
         """
-        self.conversations_index[conversation_id] = relative_filepath
+        if user_id in self.conversations_index.keys():
+            self.conversations_index[user_id][conversation_id] = relative_filepath
+        else:
+            self.conversations_index[user_id] = {conversation_id: relative_filepath}
         self.save_index()
         messages_path = os.path.join(self.storage_dir, relative_filepath)
         with open(messages_path, 'w') as file:
