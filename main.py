@@ -9,7 +9,7 @@ def main():
     Handles the REPL (Read-Eval-Print Loop) for user interaction.
     """
     print("Welcome to Chai!")
-    user_id = input("Please enter your user ID to begin: ")
+    user_id = input("Please enter your user ID to begin: ").lower()
     chat_id: int = 1
 
     # --- TODO 1: Instantiate the Database Wrapper ---
