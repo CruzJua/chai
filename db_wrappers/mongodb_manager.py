@@ -61,7 +61,7 @@ class MongoDBManager:
 
         Hint: find_one({"user_id": user_id, "thread_name": thread_name})
         """
-        # document = self.conversations. fixme!
+        document = self.conversations.find_one({"user_id": user_id, "thread_name": thread_name})
         if not document or "messages" not in document:
             return []
         return document["messages"]
@@ -92,11 +92,16 @@ class MongoDBManager:
 
         Hint: self.conversations.update_one({filter goes here}, {update goes here}, upsert=True)
         """
-        conversation_id = f"{}_{}" # fixme!
-        # fixme! add fields to document
+        conversation_id = f"{user_id}_{thread_name}"
         document = {
+            "_id": conversation_id,
+            "user_id": user_id,
+            "thread_name": thread_name,
+            "messages": messages,
+            "created_at": datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat()
         }
-        # fixme! self.conversations.
+        self.conversations.update_one({"_id": conversation_id}, {"$set": document}, upsert=True)
 
     def append_message(self, user_id: str, thread_name: str, message: Dict) -> None:
         """
@@ -120,12 +125,15 @@ class MongoDBManager:
         Hint: $push adds to an array, $setOnInsert sets values only on insert
         Hint: update_one(filter, {"$push": {...}, "$set": {...}, "$setOnInsert": {...}}, upsert=True)
         """
-        conversation_id = "" #fixme!
+        conversation_id = f"{user_id}_{thread_name}"
         # fixme! fill out update
         update = {
-            "$push": {},
-            "$set": {},
+            "$push": {"messages": message},
+            "$set": {"updated_at": datetime.now(UTC).isoformat()},
             "$setOnInsert": {
+                "user_id": user_id,
+                "thread_name": thread_name,
+                "created_at": datetime.now(UTC).isoformat()
             }
         }
 
@@ -151,7 +159,7 @@ class MongoDBManager:
 
         Hint: list(self.conversations.find({"user_id": user_id}, {"thread_name": True, "_id": False}))
         """
-        matches = list(self.conversations.find({}, {})) # fixme!
+        matches = list(self.conversations.find({"user_id": user_id}, {"thread_name": True, "_id": False}))
         thread_names = []
         for record in matches:
             thread_names.append(record["thread_name"])
@@ -192,8 +200,9 @@ if __name__ == "__main__":
     print("Testing MongoDBManager")
 
     # Update this connection string for your setup
-    connection_string = "mongodb://localhost:27017/"
-    # connection_string = "mongodb+srv://username:password@cluster.mongodb.net/"
+    user = "tonocruz9000_db_user" # replace with your username in Atlas
+    password = os.getenv("MONGO_KEY")
+    connection_string = f"mongodb+srv://{user}:{password}@cluster0.iajrfat.mongodb.net/"
 
     manager = MongoDBManager(connection_string=connection_string, database_name="chai_test_db")
 
