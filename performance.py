@@ -1,11 +1,13 @@
 import time
 import random
 import string
+import os
 from db_wrappers.flat_file_manager import FlatFileManager
 from db_wrappers.mongodb_manager import MongoDBManager
 
-PASSWORD = ""
-CONNECTION_STRING = f""
+user = "tonocruz9000_db_user" # replace with your username in Atlas
+password = os.getenv("MONGO_KEY")
+CONNECTION_STRING = f"mongodb+srv://{user}:{password}@cluster0.iajrfat.mongodb.net/"
 
 def random_string(length=20):
     """Generate a random string for test data."""
@@ -16,6 +18,7 @@ def test_flat_file_append_performance(num_messages=100):
     """Test FlatFileManager append performance."""
     manager = FlatFileManager(storage_dir="data_perf_test")
     conversation_id = "perf_test"
+    user_id = "perf_test_user"
     messages = []
 
     # Test append performance
@@ -24,17 +27,17 @@ def test_flat_file_append_performance(num_messages=100):
         start = time.perf_counter()
 
         # Simulate the read-modify-write cycle
-        messages = manager.get_conversation(conversation_id)
+        messages = manager.get_conversation(conversation_id, user_id)
         messages.append({"role": "user", "content": random_string()})
         messages.append({"role": "assistant", "content": random_string()})
-        manager.save_conversation(conversation_id, f"{conversation_id}.json", messages)
+        manager.save_conversation(conversation_id, user_id, f"{conversation_id}.json", messages)
 
         end = time.perf_counter()
         append_times.append(end - start)
 
     # Test read performance
     start = time.perf_counter()
-    final_messages = manager.get_conversation(conversation_id)
+    final_messages = manager.get_conversation(conversation_id, user_id)
     read_time = time.perf_counter() - start
 
     # Cleanup
@@ -82,6 +85,7 @@ def test_flat_file_bulk_write(num_messages=1000):
     """Test FlatFileManager bulk write performance (write once scenario)."""
     manager = FlatFileManager(storage_dir="data_perf_test")
     conversation_id = "bulk_test"
+    user_id = "bulk_test_user"
 
     # Generate all messages upfront
     messages = []
@@ -91,12 +95,12 @@ def test_flat_file_bulk_write(num_messages=1000):
 
     # Single bulk write
     start = time.perf_counter()
-    manager.save_conversation(conversation_id, f"{conversation_id}.json", messages)
+    manager.save_conversation(conversation_id, user_id, f"{conversation_id}.json", messages)
     write_time = time.perf_counter() - start
 
     # Test read performance
     start = time.perf_counter()
-    read_messages = manager.get_conversation(conversation_id)
+    read_messages = manager.get_conversation(conversation_id, user_id)
     read_time = time.perf_counter() - start
 
     # Cleanup
@@ -150,12 +154,13 @@ def test_flat_file_multiple_threads(num_threads=10, messages_per_thread=50):
     for i in range(num_threads):
         conversation_id = f"thread_{i}"
         messages = []
+        user_id = "multi_thread_user"
 
         start = time.perf_counter()
         for j in range(messages_per_thread):
             messages.append({"role": "user", "content": random_string()})
             messages.append({"role": "assistant", "content": random_string()})
-        manager.save_conversation(conversation_id, f"{conversation_id}.json", messages)
+        manager.save_conversation(conversation_id, user_id, f"{conversation_id}.json", messages)
         create_times.append(time.perf_counter() - start)
 
     # Test random access to different threads
@@ -165,7 +170,7 @@ def test_flat_file_multiple_threads(num_threads=10, messages_per_thread=50):
         conversation_id = f"thread_{thread_num}"
 
         start = time.perf_counter()
-        messages = manager.get_conversation(conversation_id)
+        messages = manager.get_conversation(conversation_id, user_id)
         random_access_times.append(time.perf_counter() - start)
 
     # Cleanup
@@ -230,7 +235,7 @@ def test_cold_start_performance():
     # Flat File - Cold Start
     manager_ff = FlatFileManager(storage_dir="data_cold_test")
     start = time.perf_counter()
-    manager_ff.save_conversation("cold_test", "cold_test.json", [{"role": "user", "content": "first"}])
+    manager_ff.save_conversation("cold_test", "cold_test.json", "cold_test_user", [{"role": "user", "content": "first"}])
     flat_file_cold = time.perf_counter() - start
 
     import shutil
