@@ -20,3 +20,57 @@ This lab focuses on building the foundational persistence layer using a simple f
     I personally for an actual large project would use a database mainly due to scaling and also security. I feel like raw json files that are ment to be read by humans more easily is not the best way to store user data or chats
 4. What did you notice about performance using this file storage method?
      I honestly didn't really pay attention to the preformence through out making it work but now that it's all done it seems pretty quick, like most all things are finished withing 1 hundreth of a second
+
+
+
+## Lab 2 - Questions
+
+1.Run performance_test.py and record the results. What did you observe about:
+    How append times changed as the number of messages grew for flat files vs MongoDB?
+        The gap shifted significantly, like when looking at the bulk test you see Flat File at 16x and then the test right after it's at 6x with the message pairs only going from 100 to 500
+    The difference in read times for retrieving the full conversation?
+        as expected the reads increase wiht the amount you are reading but i did notice that for the bulk reads that Mongo makes a pretty big jump from 0.0371s to 0.1039s while Flat File is a fraction  of that
+    Explain why you see these performance characteristics.
+        Besides the obvious that more data takes longer to load and read and such, you also have what is said lowing in the preformance text, at the scale we are at for this lab local storage is just faster becasue a db needs to connect using your internet and most modern devices can had pretty quick read and writes
+
+2. In MongoDBManager, we use the $push operator in append_message(). Research what "atomic operations" means in the context of databases. Why is this important for a chat application where multiple messages might be added rapidly?
+    This just means that all operations must be fuffiled or none will be. This is important in this specific case because he order these messages come in is important so if one comes first it has to stick before one after it can do so.
+
+3. Imagine your chat application goes viral and now has 1 million users, each with an average of 10 conversation threads containing 500 messages each.
+
+Compare how FlatFileManager and MongoDBManager would handle:
+
+    Finding all threads for a specific user
+        Just based off what is said in the scaling characteristics you would see a significat slow down from flat file (for each 10 messssages FFM slows 1.65x while MDB slows 1.06x)
+    Loading a specific conversation
+        Based off the random access it seems that Mongo is pretty consistent, obviously this would change a bit at this scale, but FlatFileManager jumps a fair bit. so when tooken to this scale i can only imaging the diffecence would be quite large
+    Storage organization and file system limits
+        I think as far as organization that are about the same, but the file system limits is where oyu run into issues. For one without FlatFileManager being ATOMIC you run a huge risk of losing all the information, but also just the shear amount of data that can be storge on a database like Mongo when compared to your local device it incomparable.
+
+
+4.Currently, each conversation is stored as a single document with an embedded array of messages:
+
+    {
+      "_id": "user_123_work",
+      "messages": [...]
+    }
+    An alternative design would be to store each message as its own     document:
+
+    {
+      "_id": "msg_001",
+      "conversation_id": "user_123_work",
+      "role": "user",
+      "content": "Hello!",
+      "timestamp": "..."
+    }
+    Describe:
+
+        1. One advantage of the embedded messages design (what we currently    use)
+            You can access the message log much faster as it is all found in a collection in the thread of the messages
+        2. One advantage of the separate message documents design
+            More easily find messages based of the contents in them. Like on my phone I can search something like 
+            "whats the adress" to find an adress if i forgot who sent me the message, as you avoid having to enter the messages collection
+        3. A scenario where you would choose the separate messages design  instead
+            I think for something like Instagram where you have the ability to delete messages (even though they still save them) it would be
+            benificial to have those messages all seperate so you can just remove the one document and not have to worry about indexing 
+            an array or something like that.
