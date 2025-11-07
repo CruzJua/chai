@@ -1,90 +1,206 @@
 import time
 import os
-from db_wrappers.mongodb_manager import MongoDBManager
+import asyncio
+import sys
+from typing import List, Dict, Optional, Callable
+from db_wrappers.flat_file_manager import FlatFileManager
 
+try:
+    # Optional: async OpenAI client
+    from openai import AsyncOpenAI  # type: ignore
+except Exception:  # ImportError or other
+    AsyncOpenAI = None  # type: ignore
+
+
+def load_env_from_dotenv(dotenv_path: str = ".env") -> None:
+    """
+    Minimal .env loader. Loads KEY=VALUE pairs into os.environ if not already set.
+    Comments (# ...) and blank lines are ignored.
+    """
+    if not os.path.exists(dotenv_path):
+        return
+    try:
+        with open(dotenv_path, "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                key = key.strip()
+                val = val.strip().strip('"').strip("'")
+                if key and key not in os.environ:
+                    os.environ[key] = val
+    except OSError:
+        pass
+
+
+async def generate_ai_response(messages: List[Dict[str, str]], *, model: Optional[str] = None) -> str:
+    """
+    Generate an AI response using OpenAI's async client.
+    Expects messages in Chat Completions format: [{"role": "user"|"assistant"|"system", "content": str}, ...]
+    """
+    if AsyncOpenAI is None:
+        return "[OpenAI client not installed. Install 'openai' package to enable AI.]"
+
+    api_key = os.getenv("OPENAI_KEY")
+    if not api_key:
+        return "[OPENAI_KEY not set. Add it to a .env file in this directory.]"
+
+    base_url = os.getenv("BASE_URL")
+    client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+    use_model = model or os.getenv("MODEL") or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
+    # Prepend a light system prompt
+    prompt_messages = [{"role": "system", "content": "You are Chai, a concise, helpful assistant."}] + messages
+
+    try:
+        resp = await client.chat.completions.create(
+            model=use_model,
+            messages=prompt_messages,  # type: ignore[arg-type]
+            temperature=0.7,
+        )
+        return (resp.choices[0].message.content or "").strip()
+    except Exception as e:
+        return f"[OpenAI error: {e}]"
+
+
+async def stream_ai_response(
+    messages: List[Dict[str, str]],
+    *,
+    model: Optional[str] = None,
+    on_delta: Optional[Callable[[str], None]] = None,
+) -> str:
+    """
+    Stream an AI response token-by-token. Returns the full response text.
+    Prints deltas via `on_delta` if provided; defaults to writing to stdout.
+    """
+    if AsyncOpenAI is None:
+        # Fallback to non-streaming placeholder
+        text = "[OpenAI client not installed. Install 'openai' to enable streaming.]"
+        if on_delta:
+            on_delta(text)
+        else:
+            sys.stdout.write(text)
+            sys.stdout.flush()
+        return text
+
+    api_key = os.getenv("OPENAI_KEY")
+    if not api_key:
+        text = "[OPENAI_KEY not set. Add it to a .env file in this directory.]"
+        if on_delta:
+            on_delta(text)
+        else:
+            sys.stdout.write(text)
+            sys.stdout.flush()
+        return text
+
+    base_url = os.getenv("BASE_URL")
+    client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+    use_model = model or os.getenv("MODEL") or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
+    # Prepend a light system prompt
+    prompt_messages = [{"role": "system", "content": "You are Chai, a concise, helpful assistant."}] + messages
+
+    buffer: List[str] = []
+
+    def emit(text: str) -> None:
+        buffer.append(text)
+        if on_delta:
+            on_delta(text)
+        else:
+            sys.stdout.write(text)
+            sys.stdout.flush()
+
+    try:
+        stream = await client.chat.completions.create(
+            model=use_model,
+            messages=prompt_messages,  # type: ignore[arg-type]
+            temperature=0.7,
+            stream=True,
+        )
+        async for chunk in stream:
+            try:
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta
+                if delta and getattr(delta, "content", None):
+                    emit(delta.content)
+            except Exception:
+                # Swallow per-chunk parsing errors but continue streaming
+                continue
+    except Exception as e:
+        err = f"[OpenAI stream error: {e}]"
+        emit(err)
+
+    return "".join(buffer).strip()
 
 
 def main():
     """
-    Main function to run the Chai AI chat application with MongoDB.
+    Main function to run the Chai AI chat application using flat files.
     """
-    print("Welcome to Chai (MongoDB Edition)!")
+    print("Welcome to Chai!")
 
-    # --- TODO 1: Configure MongoDB Connection ---
-    # Update this connection string for your MongoDB setup
-    # For local: "mongodb://localhost:27017/"
-    # For Atlas: "mongodb+srv://username:password@cluster.mongodb.net/"
+    # Load .env for OPENAI_KEY, etc.
+    load_env_from_dotenv()
 
-    # example for Mongo Atlas
-    # **IMPORTANT** You must set the environment variable MONGO_KEY from your terminal if you are using Atlas
-    # This is something that does not persist from one terminal session to another, so remember to do it!
-    # For Windows Command Prompt: set MONGO_KEY=password_here
-    # For Windows PowerShell: $env:MONGO_KEY = "password_here"
-    # For Mac/Linux: export MONGO_KEY="password_here"
-    user = "tonocruz9000_db_user" # replace with your username in Atlas
-    password = os.getenv("MONGO_KEY")
-    #Edit the url to use the url it gives you - remember to enter username and password as is done below
-    connection_string = f"mongodb+srv://{user}:{password}@cluster0.iajrfat.mongodb.net/"
+    # Configure flat-file storage directory
+    storage_dir = "data"
 
-    # example for Local mongodb
-    # connection_string = "mongodb://localhost:27017/"
-
-    db_manager = MongoDBManager(connection_string=connection_string, database_name="chai_db")
+    db_manager = FlatFileManager(storage_dir=storage_dir)
 
     user_id = input("Please enter your user ID to begin: ").lower()
     chat_id: int = 1
 
-    # --- TODO 2: List existing threads and let user choose ---
-    # Steps:
-    # 1. Get list of existing threads for this user using list_user_threads()
-    # 2. If threads exist (Step 2 already done for you, understand the flow, then skip to 3):
-    #    - Print them out with numbers (e.g., "1. work_project")
-    #    - Print an option to create a new thread (e.g., "N. Create new thread")
-    #    - Get user's choice
-    # 3. If no threads exist or user chooses new:
-    #    - Prompt for a new thread name (already done for you, skip to next)
-    #    - Store the new thread_name
+    # --- Thread selection (flat-file) ---
+    # Naming scheme: conversation_id = f"{user_id}:{thread_name}"
+    # Files stored as: f"{user_id}__{thread_name}.json"
 
-    threads = db_manager.list_user_threads(user_id)  # fixme!
-
-    for i, thread_name in enumerate(threads):
-        print(f"{i}. {thread_name}")
-    print(f"{len(threads)}. Create new thread")
-    user_selection = input("Enter a thread number:")
-
-    if not user_selection.isdigit():
-        print("Not a number, exiting")
-        return
-
-    choice = int(user_selection)
-
-    if choice > len(threads):
-        print("Selection is too large of a number")
-        return
+    # Build list of existing thread names for this user from the index
+    prefix = f"{user_id}:"
+    threads = [cid.split(":", 1)[1] for cid in db_manager.conversations_index.keys() if cid.startswith(prefix)]
 
     thread_name = ""
-    if not threads or choice == len(threads):
-        # prompt for thread name
-        thread_name = input("Enter thread name:")
-        # Store new thread name
-        db_manager.save_conversation(user_id, thread_name, [])
+    if threads:
+        for i, t in enumerate(threads):
+            print(f"{i}. {t}")
+        print(f"{len(threads)}. Create new thread")
+
+        user_selection = input("Enter a thread number: ")
+        if not user_selection.isdigit():
+            print("Not a number, exiting")
+            return
+        choice = int(user_selection)
+        if choice > len(threads):
+            print("Selection is too large of a number")
+            return
+        if choice == len(threads):
+            thread_name = input("Enter thread name: ").strip() or "default"
+        else:
+            thread_name = threads[choice]
     else:
-        thread_name = threads[choice]
+        # No threads yet; prompt for a new one and create an empty conversation record
+        thread_name = input("Enter thread name: ").strip() or "default"
+
+    # Ensure conversation exists in index (create empty if new)
+    conversation_id = f"{user_id}:{thread_name}"
+    if conversation_id not in db_manager.conversations_index:
+        relative_filepath = f"{user_id}__{thread_name}.json"
+        db_manager.save_conversation(conversation_id, relative_filepath, [])
 
     run_chat(db_manager, user_id, thread_name)
 
-    # Don't forget to close the connection when done!
-    db_manager.close()
 
-
-def run_chat(db_manager: MongoDBManager, user_id: str, thread_name: str) -> None:
+def run_chat(db_manager: FlatFileManager, user_id: str, thread_name: str) -> None:
     """
     Runs the chat loop for a specific conversation thread.
     """
-    # --- TODO 3: Load and display existing conversation ---
-    # Time how long it takes to load the conversation
+    # Load and display existing conversation
+    conversation_id = f"{user_id}:{thread_name}"
     start_time = time.perf_counter()
-    messages = db_manager.get_conversation(user_id, thread_name) 
+    messages = db_manager.get_conversation(conversation_id)
     end_time = time.perf_counter()
     duration = end_time - start_time
 
@@ -103,34 +219,35 @@ def run_chat(db_manager: MongoDBManager, user_id: str, thread_name: str) -> None
             print("Goodbye!")
             break
 
-        # --- TODO 4: Append messages using the efficient append_message() method ---
-        # Steps:
-        # 1. Start performance timer
-        # 2. Append user message using append_message()
-        # 3. Create mock AI response
-        # 4. Append AI response using append_message()
-        # 5. Stop timer and calculate duration
-        #
-        # Note: We're calling append_message() TWICE (once for user, once for AI)
-        # This is different from Lab 1 where we did one big write!
+        # Read-append-write using flat file manager
+        start_time = time.perf_counter()
 
-        start_time = time.perf_counter()  # fixme!
+        # Ensure messages list is current
+        if messages is None:
+            messages = db_manager.get_conversation(conversation_id)
 
         # Append user message
         user_message = {"role": "user", "content": user_input}
-        # fixme! Use append_message
-        db_manager.append_message(user_id, thread_name, user_message)
+        messages.append(user_message)
 
-        # Create and append AI response
-        ai_response = "This is a mock response from the AI."
+        # Create and append AI response via OpenAI with streaming
+        print("AI: ", end="", flush=True)
+        ai_response = asyncio.run(
+            stream_ai_response(messages)
+        )
+        print()  # newline after streamed content
         ai_message = {"role": "assistant", "content": ai_response}
-        # fixme! Use append_message
-        db_manager.append_message(user_id, thread_name, ai_message)
+        messages.append(ai_message)
 
-        end_time = time.perf_counter()  # fixme!
-        duration = end_time - start_time  # fixme!
+        # Save updated conversation
+        relative_filepath = db_manager.conversations_index.get(
+            conversation_id, f"{user_id}__{thread_name}.json"
+        )
+        db_manager.save_conversation(conversation_id, relative_filepath, messages)
 
-        print(f"AI: {ai_response}")
+        end_time = time.perf_counter()
+        duration = end_time - start_time
+
         print(f"(Operation took {duration:.4f} seconds)")
 
 
